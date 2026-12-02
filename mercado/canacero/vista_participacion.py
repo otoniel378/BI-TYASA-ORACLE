@@ -410,34 +410,37 @@ def render_participacion_tyasa(*, PRECIO_MINIMO_PLAUSIBLE_USD_TON, UMBRAL_CONCEN
                     },
                 ])
 
-                col_neto, col_top5_ie = st.columns([2, 1])
-                with col_neto:
-                    st.plotly_chart(
-                        espejo_flujos(
-                            neto_df, x="periodo_mes", entra="importacion", sale="exportacion", neto="neto",
-                            titulo="Lo que entra, lo que sale y lo que se queda — catálogo TYASA",
-                            nombre_neto="Consumo aparente (neto)",
-                        ),
-                        width="stretch",
-                    )
-                    st.caption("Barras arriba: importación. Barras abajo: exportación. Línea: lo que se queda.")
+                st.plotly_chart(
+                    espejo_flujos(
+                        neto_df, x="periodo_mes", entra="importacion", sale="exportacion", neto="neto",
+                        titulo="Lo que entra, lo que sale y lo que se queda — catálogo TYASA",
+                        nombre_neto="Consumo aparente (neto)",
+                    ),
+                    width="stretch",
+                )
+                st.caption("Barras arriba: importación. Barras abajo: exportación. Línea: lo que se queda.")
 
-                with col_top5_ie:
-                    st.markdown("###### Top 5 fracciones por movimiento")
-                    periodo_ie_sel = st.selectbox(
-                        "Periodo", periodos_con_ambos, index=len(periodos_con_ambos) - 1, key="snice_top5_ie_periodo",
-                    )
-                    idx_ie = periodos_con_ambos.index(periodo_ie_sel)
-                    prev_ie = periodos_con_ambos[idx_ie - 1] if idx_ie > 0 else None
+                # A ancho completo y no en una columna angosta junto a la gráfica:
+                # con línea + partida en cada fila, el Top 5 ya no cabe en 1/3 del
+                # ancho sin verse apretado o dejar un hueco bajo la gráfica (más
+                # corta) cuando el texto de las tarjetas crece más que ella.
+                st.markdown("###### Top 5 fracciones por movimiento")
+                periodo_ie_sel = st.selectbox(
+                    "Periodo", periodos_con_ambos, index=len(periodos_con_ambos) - 1, key="snice_top5_ie_periodo",
+                )
+                idx_ie = periodos_con_ambos.index(periodo_ie_sel)
+                prev_ie = periodos_con_ambos[idx_ie - 1] if idx_ie > 0 else None
 
-                    def _top_mov(periodo: str | None, movimiento: str) -> pd.DataFrame | None:
-                        if not periodo:
-                            return None
-                        return load_top_fracciones_tyasa(
-                            periodo, movimiento, limite=500, fracciones=fracciones_filtro,
-                        ).rename(columns={"volumen_total": "volumen_ton"})
+                def _top_mov(periodo: str | None, movimiento: str) -> pd.DataFrame | None:
+                    if not periodo:
+                        return None
+                    return load_top_fracciones_tyasa(
+                        periodo, movimiento, limite=500, fracciones=fracciones_filtro,
+                    ).rename(columns={"volumen_total": "volumen_ton"})
 
-                    for mov, nombre in (("IMPORTACION", "Importación"), ("EXPORTACION", "Exportación")):
+                col_ie1, col_ie2 = st.columns(2)
+                for col_ie, (mov, nombre) in zip((col_ie1, col_ie2), (("IMPORTACION", "Importación"), ("EXPORTACION", "Exportación"))):
+                    with col_ie:
                         st.html(
                             _card_open(f"{nombre} — {periodo_ie_sel}", f"Variación vs. {prev_ie or 'mes anterior'}")
                             + _top_fracciones_html(_top_mov(periodo_ie_sel, mov), _top_mov(prev_ie, mov))
@@ -796,21 +799,31 @@ def render_participacion_tyasa(*, PRECIO_MINIMO_PLAUSIBLE_USD_TON, UMBRAL_CONCEN
                     scatter_df["etiqueta"] = scatter_df["fraccion"].map(
                         lambda f: etiquetas_fraccion.get(f, f)
                     )
-                    scatter_df["linea"] = scatter_df["fraccion"].map(linea_corta)
-                    st.plotly_chart(
-                        scatter_cuadrantes(
-                            scatter_df, x="volumen_total", y="precio_usd_ton", etiqueta="etiqueta",
-                            titulo=f"Volumen vs. precio unitario ({movimiento_dash_label}) — {periodo_scatter_sel}",
-                            x_label="Ton (escala logarítmica)", y_label="USD/ton",
-                            color_col="linea", color_map=LINEA_COLOR, size_col="volumen_total",
-                        ),
-                        width="stretch",
+                    scatter_df["linea"] = scatter_df["fraccion"].map(linea_corta).replace("", "Sin clasificar")
+                    lineas_disponibles = sorted(scatter_df["linea"].unique().tolist())
+                    lineas_sel = st.multiselect(
+                        "Línea a mostrar (para que los puntos no se amontonen)",
+                        lineas_disponibles, default=lineas_disponibles, key="precio_scatter_lineas",
                     )
-                    st.caption(
-                        "Cada punto es una fracción (el tamaño también crece con el volumen) y el color es su "
-                        "línea de TYASA. Las líneas punteadas son la mediana — abajo a la derecha = mucho "
-                        "volumen a precio bajo (posible presión de oferta)."
-                    )
+                    scatter_plot = scatter_df[scatter_df["linea"].isin(lineas_sel)] if lineas_sel else scatter_df.iloc[0:0]
+                    if scatter_plot.empty:
+                        st.info("Selecciona al menos una línea para ver el gráfico.")
+                    else:
+                        st.plotly_chart(
+                            scatter_cuadrantes(
+                                scatter_plot, x="volumen_total", y="precio_usd_ton", etiqueta="etiqueta",
+                                titulo=f"Volumen vs. precio unitario ({movimiento_dash_label}) — {periodo_scatter_sel}",
+                                x_label="Ton (escala logarítmica)", y_label="USD/ton",
+                                color_col="linea", color_map={**LINEA_COLOR, "Sin clasificar": "#CBD5E1"},
+                                size_col="volumen_total",
+                            ),
+                            width="stretch",
+                        )
+                        st.caption(
+                            "Cada punto es una fracción (el tamaño también crece con el volumen) y el color es su "
+                            "línea de TYASA. Las líneas punteadas son la mediana — abajo a la derecha = mucho "
+                            "volumen a precio bajo (posible presión de oferta)."
+                        )
 
         st.divider()
         st.markdown(f"###### Fracciones CANACERO por volumen nacional ({movimiento_dash_label})")
