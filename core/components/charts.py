@@ -73,15 +73,21 @@ def linea_temporal(df, x, y, color=None, titulo="", y_label="Ton", show_area=Fal
     return fig
 
 
-def barras_horizontales(df, x, y, titulo="", x_label="Ton", max_items=12):
+def barras_horizontales(df, x, y, titulo="", x_label="Ton", max_items=12, height=None):
     if df.empty:
         return _empty_fig(titulo)
     df_plot = df.nlargest(max_items, x).sort_values(x, ascending=True)
     fig = px.bar(df_plot, x=x, y=y, orientation="h", color_discrete_sequence=[COLORS["primary"]], text=x)
-    fig.update_traces(texttemplate="%{text:,.0f}", textposition="outside", textfont=dict(size=9, color="#64748B"), marker_line_width=0, marker_opacity=0.88)
+    fig.update_traces(texttemplate="%{text:,.0f}", textposition="outside", textfont=dict(size=9, color="#64748B"), marker_line_width=0, marker_opacity=0.88, cliponaxis=False)
     xax = dict(_XAX, title=x_label, showgrid=True, gridcolor=_GRID)
-    yax = dict(_YAX, title="", showgrid=False, tickfont=dict(size=10, color="#334155"))
-    fig.update_layout(**_LAYOUT_BASE, title=_title(titulo), xaxis=xax, yaxis=yax, showlegend=False)
+    # automargin: las etiquetas de fracción ahora llevan línea + descripción y
+    # no caben en el margen fijo de _LAYOUT_BASE — sin esto Plotly las corta
+    # con "...". max_items filas visibles: la altura crece con la lista.
+    yax = dict(_YAX, title="", showgrid=False, tickfont=dict(size=10, color="#334155"), automargin=True)
+    fig.update_layout(
+        **_LAYOUT_BASE, height=height or max(280, 28 * len(df_plot) + 70),
+        title=_title(titulo), xaxis=xax, yaxis=yax, showlegend=False,
+    )
     return fig
 
 
@@ -471,19 +477,51 @@ def linea_con_promedio(df, x, y, ventana=12, titulo="", y_label="", prefijo="", 
     return fig
 
 
-def scatter_cuadrantes(df, x, y, etiqueta, titulo="", x_label="", y_label="", log_x=True, height=None):
+def scatter_cuadrantes(df, x, y, etiqueta, titulo="", x_label="", y_label="", log_x=True, height=None,
+                       color_col=None, color_map=None, size_col=None):
     """Dispersión con líneas en la mediana de cada eje, para leerla por
     cuadrantes. Eje X logarítmico por defecto: los volúmenes van de decenas a
-    cientos de miles de toneladas."""
+    cientos de miles de toneladas.
+    <color_col>: columna categórica opcional (ej. línea de negocio) para
+    colorear por grupo, con leyenda — sin ella, un solo color como antes.
+    <color_map>: color fijo por categoría de <color_col>; las que falten usan
+    la paleta por defecto. <size_col>: columna numérica opcional para el
+    tamaño de la burbuja (ej. el propio volumen, para reforzar el eje X y que
+    los puntos no se vean todos iguales cuando hay muchos encimados)."""
     if df.empty:
         return _empty_fig(titulo)
     d = df[df[x] > 0] if log_x else df
-    fig = go.Figure(go.Scatter(
-        x=d[x], y=d[y], mode="markers",
-        marker=dict(size=10, color=COLORS["primary"], opacity=0.75, line=dict(color="#FFFFFF", width=1.5)),
-        customdata=d[etiqueta],
-        hovertemplate="<b>%{customdata}</b><br>%{x:,.0f} t · $%{y:,.0f}/t<extra></extra>",
-    ))
+
+    def _tamanos(sub):
+        if size_col and size_col in sub.columns and sub[size_col].max():
+            return 8 + (sub[size_col] / d[size_col].max() * 24)
+        return 10
+
+    fig = go.Figure()
+    con_color = bool(color_col and color_col in d.columns)
+    if con_color:
+        categorias = [c for c in d[color_col].drop_duplicates() if pd.notna(c) and c != ""]
+        paleta = dict(color_map or {})
+        resto = [c for c in _COLOR_SEQ if c not in paleta.values()]
+        for cat in categorias + ([None] if (d[color_col].isna() | (d[color_col] == "")).any() else []):
+            sub = d[d[color_col] == cat] if cat is not None else d[d[color_col].isna() | (d[color_col] == "")]
+            nombre = str(cat) if cat is not None else "Sin clasificar"
+            color = paleta.get(cat) if cat is not None else "#CBD5E1"
+            if color is None:
+                color = resto.pop(0) if resto else COLORS["primary"]
+            fig.add_trace(go.Scatter(
+                x=sub[x], y=sub[y], mode="markers", name=nombre,
+                marker=dict(size=_tamanos(sub), color=color, opacity=0.8, line=dict(color="#FFFFFF", width=1.2)),
+                customdata=sub[etiqueta],
+                hovertemplate=f"<b>%{{customdata}}</b> · {nombre}<br>%{{x:,.0f}} t · $%{{y:,.0f}}/t<extra></extra>",
+            ))
+    else:
+        fig.add_trace(go.Scatter(
+            x=d[x], y=d[y], mode="markers",
+            marker=dict(size=_tamanos(d), color=COLORS["primary"], opacity=0.75, line=dict(color="#FFFFFF", width=1.5)),
+            customdata=d[etiqueta],
+            hovertemplate="<b>%{customdata}</b><br>%{x:,.0f} t · $%{y:,.0f}/t<extra></extra>",
+        ))
     med_x, med_y = d[x].median(), d[y].median()
     fig.add_vline(x=med_x, line=dict(color="#94A3B8", width=1, dash="dot"))
     fig.add_hline(y=med_y, line=dict(color="#94A3B8", width=1, dash="dot"),
@@ -495,8 +533,12 @@ def scatter_cuadrantes(df, x, y, etiqueta, titulo="", x_label="", y_label="", lo
     ):
         fig.add_annotation(text=texto, xref="paper", yref="paper", x=xp, y=yp, xanchor=xa, yanchor=ya,
                            showarrow=False, align=xa, font=dict(size=9, color="#94A3B8"))
+    layout = dict(_LAYOUT_BASE)
+    if con_color:
+        layout["margin"] = dict(_LAYOUT_BASE["margin"], b=76)
+        layout["legend"] = dict(_LAYOUT_BASE["legend"], y=-0.3)
     fig.update_layout(
-        **_LAYOUT_BASE, height=height or 360, title=_title(titulo), showlegend=False,
+        **layout, height=height or (400 if con_color else 360), title=_title(titulo), showlegend=con_color,
         xaxis=dict(_XAX, title=x_label, type="log" if log_x else "linear", showgrid=True, gridcolor=_GRID),
         yaxis=dict(_YAX, title=y_label, tickprefix="$"),
     )

@@ -23,11 +23,10 @@ if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 
 from fracciones_tyasa import FRACCIONES_TYASA, FRACCIONES_TYASA_PREFIJO, RAZON_SOCIAL_TYASA_SNICE
-from fracciones_tyasa_ligie import etiqueta_fraccion, etiqueta_fraccion_corta
+from fracciones_tyasa_ligie import etiqueta_fraccion, etiqueta_fraccion_corta, linea_corta, LINEA_COLOR
 from mercado.snice.loaders import (
     load_top_fracciones_tyasa_gold,
     load_serie_tyasa_gold,
-    load_serie_empresa_gold,
     load_rango_vigencia_disponible,
     load_resumen_vigentes_en_mes,
     load_fracciones_vigentes_en_mes,
@@ -59,7 +58,7 @@ from mercado.snice.vistas import (
 )
 
 
-def render_participacion_tyasa(*, FRACCIONES_TYASA_PREFIJO_T, FRACCIONES_TYASA_T, PRECIO_MINIMO_PLAUSIBLE_USD_TON, UMBRAL_CONCENTRACION_MENSUAL, UMBRAL_VOLATILIDAD_HISTORICA, VOLUMEN_MINIMO_PARA_PRECIO, _periodo_anterior_bronze, en_ventana, periodo_sel, periodos):
+def render_participacion_tyasa(*, PRECIO_MINIMO_PLAUSIBLE_USD_TON, UMBRAL_CONCENTRACION_MENSUAL, UMBRAL_VOLATILIDAD_HISTORICA, VOLUMEN_MINIMO_PARA_PRECIO, _periodo_anterior_bronze, en_ventana, periodo_sel, periodos):
     st.caption("Comercio exterior nacional (CANACERO) y detalle por empresa (SNICE).")
 
     with st.expander("Cargar nuevo periodo de CANACERO (CSV de 'Base de datos tradicional')"):
@@ -165,71 +164,23 @@ def render_participacion_tyasa(*, FRACCIONES_TYASA_PREFIJO_T, FRACCIONES_TYASA_T
         serie_snice_total["volumen_total"] = serie_snice_total["volumen_total"] / 1000
         serie_snice_total["serie"] = "SNICE — nacional, catálogo TYASA"
 
-        serie_tyasa = load_serie_empresa_gold(RAZON_SOCIAL_TYASA_SNICE)
-        serie_tyasa = serie_tyasa.rename(columns={"periodo": "periodo_mes"})[["periodo_mes", "volumen_total"]]
-        serie_tyasa["volumen_total"] = serie_tyasa["volumen_total"].fillna(0) / 1000
-        serie_tyasa["serie"] = f"SNICE — TYASA ({RAZON_SOCIAL_TYASA_SNICE})"
-
         serie_comparativa = pd.concat([serie_canacero, serie_snice_total], ignore_index=True)
 
-        col_nac, col_part = st.columns(2)
-        with col_nac:
-            st.plotly_chart(
-                linea_temporal(
-                    serie_comparativa, x="periodo_mes", y="volumen_total", color="serie",
-                    titulo="Importación nacional del catálogo TYASA",
-                    y_label="Ton", height=400,
-                ),
-                width="stretch",
-            )
-            st.caption("CANACERO: lo que realmente entró. SNICE: lo que se avisó que iba a entrar.")
-
-        with col_part:
-            # TYASA pesa ~5-10% de lo importado: en la misma escala que el total
-            # nacional su línea quedaba pegada al cero, así que va en su propia
-            # gráfica como porcentaje. Siempre contra el catálogo COMPLETO: la serie
-            # de TYASA (GOLD_SNICE_TOP_EMPRESAS) no distingue fracción, así que
-            # dividirla entre un subconjunto filtrado inflaría la participación.
-            if serie_tyasa.empty:
-                st.info("Sin avisos SNICE de TYASA todavía.")
-            else:
-                snice_catalogo = load_serie_tyasa_gold(FRACCIONES_TYASA_T, FRACCIONES_TYASA_PREFIJO_T)
-                part = snice_catalogo.rename(columns={"periodo": "periodo_mes", "volumen_total": "snice_ton"})
-                part = part[["periodo_mes", "snice_ton"]].copy()
-                part["snice_ton"] = part["snice_ton"] / 1000
-                part = part.merge(
-                    serie_tyasa[["periodo_mes", "volumen_total"]].rename(columns={"volumen_total": "tyasa_ton"}),
-                    on="periodo_mes", how="left",
-                )
-                part = part[part["periodo_mes"] >= serie_tyasa["periodo_mes"].min()].copy()
-                part["tyasa_ton"] = part["tyasa_ton"].fillna(0)
-                part["participacion"] = (part["tyasa_ton"] / part["snice_ton"] * 100).where(part["snice_ton"] > 0)
-                part = part.dropna(subset=["participacion"]).sort_values("periodo_mes")
-                # TYASA tramita avisos por lotes (meses en 0 y luego picos), así que
-                # el dato mensual brinca mucho; la tendencia se lee en la
-                # participación anualizada: 12 meses de TYASA / 12 meses del total.
-                part["participacion_12m"] = (
-                    part["tyasa_ton"].rolling(12, min_periods=12).sum()
-                    / part["snice_ton"].rolling(12, min_periods=12).sum() * 100
-                )
-                part["detalle"] = part.apply(
-                    lambda r: f"· {r['tyasa_ton']:,.0f} t de {r['snice_ton']:,.0f} t", axis=1,
-                )
-                st.plotly_chart(
-                    barras_con_tendencia(
-                        part, x="periodo_mes", y_barras="participacion", y_linea="participacion_12m",
-                        titulo="Participación de TYASA en lo importado (SNICE)", y_label="",
-                        nombre_barras="Mes", nombre_linea="Últimos 12 meses", hover_extra="detalle",
-                        sufijo="%", height=400,
-                    ),
-                    width="stretch",
-                )
-                ultimo_part = part.iloc[-1]
-                st.caption(
-                    f"{ultimo_part['periodo_mes']}: TYASA avisó {ultimo_part['tyasa_ton']:,.0f} t de "
-                    f"{ultimo_part['snice_ton']:,.0f} t ({ultimo_part['participacion']:.1f}%)."
-                    + ("" if usa_catalogo_completo else " Se calcula contra todo el catálogo, no solo las fracciones elegidas.")
-                )
+        st.plotly_chart(
+            linea_temporal(
+                serie_comparativa, x="periodo_mes", y="volumen_total", color="serie",
+                titulo="Importación nacional del catálogo TYASA",
+                y_label="Ton", height=360,
+            ),
+            width="stretch",
+        )
+        st.caption("CANACERO: lo que realmente entró. SNICE: lo que se avisó que iba a entrar.")
+        # Nota: la gráfica "Participación de TYASA en lo importado (SNICE)" que
+        # vivía aquí (barras_con_tendencia, % mensual vs. 12 meses) se retiró a
+        # petición del usuario 2026-12-02 — se podía malinterpretar al presentarla
+        # sin el analista explicando el brinco mes a mes (TYASA tramita avisos por
+        # lotes). Los datos siguen disponibles vía load_serie_empresa_gold() si se
+        # retoma más adelante.
 
         st.markdown("###### Top 5 fracciones del mes")
         c_top5_sel, _ = st.columns([1, 3])
@@ -551,8 +502,10 @@ def render_participacion_tyasa(*, FRACCIONES_TYASA_PREFIJO_T, FRACCIONES_TYASA_T
                 with col_v2:
                     gantt = avisos_mes.nlargest(12, "volumen_aviso").copy()
                     gantt["volumen_ton"] = gantt["volumen_aviso"] / 1000
+                    gantt["_linea"] = gantt["fraccion_arancelaria"].map(linea_corta)
                     gantt["etiqueta"] = (
                         gantt["razon_social"].map(_empresa_corta) + " · " + gantt["fraccion_arancelaria"]
+                        + gantt["_linea"].map(lambda l: f" [{l}]" if l else "")
                     )
                     # Dos avisos de la misma empresa y fracción tendrían la misma
                     # etiqueta y se encimarían en una sola fila.
@@ -843,17 +796,20 @@ def render_participacion_tyasa(*, FRACCIONES_TYASA_PREFIJO_T, FRACCIONES_TYASA_T
                     scatter_df["etiqueta"] = scatter_df["fraccion"].map(
                         lambda f: etiquetas_fraccion.get(f, f)
                     )
+                    scatter_df["linea"] = scatter_df["fraccion"].map(linea_corta)
                     st.plotly_chart(
                         scatter_cuadrantes(
                             scatter_df, x="volumen_total", y="precio_usd_ton", etiqueta="etiqueta",
                             titulo=f"Volumen vs. precio unitario ({movimiento_dash_label}) — {periodo_scatter_sel}",
                             x_label="Ton (escala logarítmica)", y_label="USD/ton",
+                            color_col="linea", color_map=LINEA_COLOR, size_col="volumen_total",
                         ),
                         width="stretch",
                     )
                     st.caption(
-                        "Cada punto es una fracción; las líneas punteadas son la mediana. "
-                        "Abajo a la derecha = mucho volumen a precio bajo (posible presión de oferta)."
+                        "Cada punto es una fracción (el tamaño también crece con el volumen) y el color es su "
+                        "línea de TYASA. Las líneas punteadas son la mediana — abajo a la derecha = mucho "
+                        "volumen a precio bajo (posible presión de oferta)."
                     )
 
         st.divider()

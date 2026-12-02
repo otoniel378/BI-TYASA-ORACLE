@@ -7,6 +7,9 @@ aplicado el DOF desde entonces (capa 2 — scripts/monitor_dof.py), para que
 y no solo en Oracle o en un reporte aparte.
 """
 
+import os
+import sys
+
 import pandas as pd
 import streamlit as st
 
@@ -20,6 +23,13 @@ from mercado.snice.loaders_aranceles import (
     load_medidas_tyasa,
     load_alertas_dof_relevantes,
 )
+
+# Los catálogos de fracciones viven en scripts/ (los comparten las cargas y la página).
+_scripts = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
+if _scripts not in sys.path:
+    sys.path.insert(0, _scripts)
+
+from fracciones_tyasa_ligie import etiqueta_fraccion, etiqueta_fraccion_corta, linea_corta
 
 # Las 3 divisiones oficiales de TYASA (CLAUDE.md) — "Derivados" y
 # "Semiterminados" son categorías de respaldo del catálogo (insumos/subproductos,
@@ -66,7 +76,7 @@ def _fila_medida(r) -> str:
     return f"""
     <div style="border-bottom:1px solid #F1F5F9;padding:11px 0;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
-        <span style="font-size:0.82rem;font-weight:700;color:{COLORS['primary']};">{r.fraccion}</span>
+        <span style="font-size:0.82rem;font-weight:700;color:{COLORS['primary']};">{etiqueta_fraccion_corta(r.fraccion)}</span>
         <span style="font-size:0.72rem;color:{COLORS['text_light']};white-space:nowrap;">{r.fecha_dof}</span>
       </div>
       <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -78,10 +88,22 @@ def _fila_medida(r) -> str:
     </div>"""
 
 
+def _fracciones_citadas_html(fracciones_tyasa: str) -> str:
+    """Códigos sueltos (ej. "72107002, 72139103") con su línea de TYASA entre
+    corchetes, para no tener que buscar a qué línea pertenece cada uno."""
+    codigos = [c.strip() for c in fracciones_tyasa.split(",") if c.strip()]
+    etiquetas = []
+    for c in codigos:
+        l = linea_corta(c)
+        etiquetas.append(f"{c} [{l}]" if l else c)
+    return ", ".join(etiquetas)
+
+
 def _fila_alerta(r) -> str:
     color, bg = _IMPACTO_COLORES.get((r.impacto or "").lower(), _IMPACTO_COLORES["bajo"])
     frac_html = (
-        f"<div style='margin-top:5px;font-size:0.72rem;color:{COLORS['text_light']};'>Fracciones TYASA citadas: <b>{r.fracciones_tyasa}</b></div>"
+        f"<div style='margin-top:5px;font-size:0.72rem;color:{COLORS['text_light']};'>Fracciones TYASA citadas: "
+        f"<b>{_fracciones_citadas_html(r.fracciones_tyasa)}</b></div>"
         if r.fracciones_tyasa else ""
     )
     return f"""
@@ -193,9 +215,8 @@ def render_aranceles_tab():
                 (df_graf["linea_dashboard"] == linea_click) & (df_graf["igi_bucket"] == bucket_click)
             ].sort_values("fraccion")
             filas_html = "".join(
-                f"<div style='display:flex;gap:10px;padding:5px 0;border-bottom:1px solid #F1F5F9;font-size:0.8rem;'>"
-                f"<span style='font-weight:700;color:{COLORS['primary']};min-width:82px;'>{r.fraccion}</span>"
-                f"<span style='color:{COLORS['text_light']};'>{r.descripcion}</span></div>"
+                f"<div style='padding:5px 0;border-bottom:1px solid #F1F5F9;font-size:0.8rem;color:{COLORS['text_light']};'>"
+                f"{etiqueta_fraccion(r.fraccion, r.descripcion)}</div>"
                 for r in detalle.itertuples()
             )
             st.html(

@@ -135,6 +135,17 @@ _LINEA_CORTA = {
     "Derivados (ej. bolas de molienda)": "Derivado",
 }
 
+# Color por línea de TYASA — una sola definición para que cualquier gráfica o
+# tarjeta que distinga líneas (rankings, scatter de precio/volumen, etc.) use
+# siempre el mismo color por línea en toda la app.
+LINEA_COLOR = {
+    "Planos": "#1B3A5C",
+    "Largos": "#2D8A5C",
+    "SBQ": "#9B59B6",
+    "Semiterminado": "#6B7280",
+    "Derivado": "#D4A017",
+}
+
 
 def linea_corta(fraccion_arancelaria: str) -> str:
     """Nombre corto de la línea de TYASA (Planos/Largos/SBQ/Semiterminado/Derivado)
