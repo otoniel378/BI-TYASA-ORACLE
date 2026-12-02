@@ -17,8 +17,31 @@ if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 
 from fracciones_tyasa import RAZON_SOCIAL_TYASA_SNICE
-from fracciones_tyasa_ligie import FRACCIONES_TYASA_DESCRIPCION
+from fracciones_tyasa_ligie import FRACCIONES_TYASA_DESCRIPCION, linea_corta
 from tigie_partidas import categoria_de
+
+# Color por línea de TYASA, para la etiqueta junto al código de fracción en
+# rankings — mismo set de líneas que fracciones_tyasa.linea_tyasa()/linea_corta().
+_LINEA_COLOR = {
+    "Planos": "#1B3A5C",
+    "Largos": "#2D8A5C",
+    "SBQ": "#9B59B6",
+    "Semiterminado": "#6B7280",
+    "Derivado": "#D4A017",
+}
+
+
+def _linea_badge(fraccion: str) -> str:
+    """Pastilla de color con la línea de TYASA (Planos/Largos/SBQ/Semiterminado/
+    Derivado) para una fracción. Cadena vacía si no se reconoce ninguna línea."""
+    corta = linea_corta(fraccion)
+    if not corta:
+        return ""
+    color = _LINEA_COLOR.get(corta, "#6B7280")
+    return (
+        f"<span style='font-size:0.62rem;font-weight:700;color:#FFFFFF;background:{color};"
+        f"padding:1px 6px;border-radius:8px;margin-left:6px;white-space:nowrap;'>{corta}</span>"
+    )
 
 
 def _rank_bar_row(nombre: str, valor_ton: float, avisos: int, pct_ancho: float, tag: str = "") -> str:
@@ -136,14 +159,21 @@ def _top_fracciones_html(
     filas = []
     for i, r in enumerate(top.itertuples(), start=1):
         desc = FRACCIONES_TYASA_DESCRIPCION.get(r.fraccion, "sin descripción")
+        partida = r.fraccion[:4]
+        partida_desc, _ = categoria_de(r.fraccion)
+        tooltip = f"{partida}: {partida_desc} · {desc}" if partida_desc else desc
+        badge = _linea_badge(r.fraccion)
         ant = float(previo.get(r.fraccion, 0)) if previo is not None else None
         filas.append(f"""
         <div style="display:grid;grid-template-columns:22px 1fr 150px;align-items:center;gap:10px;padding:7px 0;
                     border-bottom:1px solid #F1F5F9;">
           <div style="font-size:0.8rem;font-weight:700;color:{COLORS['text_light']};text-align:center;">{i}</div>
           <div style="min-width:0;">
-            <div title="{desc}" style="font-size:0.82rem;color:{COLORS['text']};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-              <b>{r.fraccion}</b> <span style="color:{COLORS['text_light']};">{desc}</span>
+            <div title="{tooltip}" style="font-size:0.82rem;color:{COLORS['text']};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              <b>{r.fraccion}</b>{badge} <span style="color:{COLORS['text_light']};">{desc}</span>
+            </div>
+            <div title="{tooltip}" style="font-size:0.68rem;color:{COLORS['text_light']};margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              {partida} · {partida_desc or 'Partida no catalogada'}
             </div>
             <div style="height:6px;background:{COLORS['background']};border-radius:4px;margin-top:5px;overflow:hidden;">
               <div style="height:100%;width:{max(r.volumen_ton / max_vol * 100, 2):.0f}%;background:{COLORS['primary']};border-radius:4px;"></div>

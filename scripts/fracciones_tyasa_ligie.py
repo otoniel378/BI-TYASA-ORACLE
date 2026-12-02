@@ -113,3 +113,61 @@ def descripcion_oficial(fraccion_arancelaria: str) -> str | None:
     if codigo[:6] in SUBPARTIDAS_TYASA_DESCRIPCION:
         return SUBPARTIDAS_TYASA_DESCRIPCION[codigo[:6]]
     return None
+
+
+# ── Etiquetas legibles para UI (selectores, rankings) ───────────────────────
+#
+# La descripción "hoja" del catálogo LIGIE (ej. "Los demás.") por sí sola no
+# dice nada si no conoces el catálogo de memoria: hay que leerla junto con la
+# partida de 4 dígitos (tigie_partidas.PARTIDAS) y, para quien ve el dashboard,
+# con la línea de negocio de TYASA (scripts/fracciones_tyasa.linea_tyasa) —
+# confirmado necesario por el usuario 2026-12-02 al ver "72071291 Los demás,
+# de sección transversal rectangular." sin contexto de que es un semiterminado
+# (palanquilla/varilla), no un producto plano terminado.
+from tigie_partidas import categoria_de  # noqa: E402
+from fracciones_tyasa import linea_tyasa  # noqa: E402
+
+_LINEA_CORTA = {
+    "Aceros Planos": "Planos",
+    "Aceros Largos": "Largos",
+    "Aceros SBQ": "SBQ",
+    "Semiterminados (insumo)": "Semiterminado",
+    "Derivados (ej. bolas de molienda)": "Derivado",
+}
+
+
+def linea_corta(fraccion_arancelaria: str) -> str:
+    """Nombre corto de la línea de TYASA (Planos/Largos/SBQ/Semiterminado/Derivado)
+    para una fracción, a partir de fracciones_tyasa.linea_tyasa(). Cadena vacía
+    si la fracción no se reconoce o no tiene línea asignada (ej. acero inoxidable)."""
+    return _LINEA_CORTA.get(linea_tyasa(fraccion_arancelaria), "")
+
+
+def etiqueta_fraccion(fraccion_arancelaria: str, desc_fallback: str | None = None) -> str:
+    """Etiqueta legible de una fracción para selectores y rankings: código,
+    línea de TYASA entre corchetes (si se reconoce), descripción general de la
+    partida (4 dígitos) y descripción específica (hoja) de la fracción. Ej.:
+    "72071291 [Semiterminado] — 7207: Productos intermedios de hierro o acero
+    sin alear · Los demás, de sección transversal rectangular."
+    <desc_fallback>: descripción a usar si la fracción no está en el catálogo
+    manual de TYASA (por ejemplo, viene de un ranking nacional que incluye
+    fracciones de otras empresas)."""
+    codigo = fraccion_arancelaria.replace(".", "").strip()[:8]
+    desc_hoja = descripcion_oficial(codigo) or desc_fallback or "sin descripción"
+    partida_desc, _ = categoria_de(codigo)
+    linea = linea_corta(codigo)
+    etiqueta = f"{codigo} [{linea}]" if linea else codigo
+    if partida_desc:
+        return f"{etiqueta} — {codigo[:4]}: {partida_desc} · {desc_hoja}"
+    return f"{etiqueta} — {desc_hoja}"
+
+
+def etiqueta_fraccion_corta(fraccion_arancelaria: str, desc_fallback: str | None = None) -> str:
+    """Versión compacta de etiqueta_fraccion(): código, línea de TYASA entre
+    corchetes y descripción hoja, SIN la descripción larga de la partida. Para
+    ejes de gráficas y otros espacios donde el texto completo no cabe."""
+    codigo = fraccion_arancelaria.replace(".", "").strip()[:8]
+    desc_hoja = descripcion_oficial(codigo) or desc_fallback or "sin descripción"
+    linea = linea_corta(codigo)
+    etiqueta = f"{codigo} [{linea}]" if linea else codigo
+    return f"{etiqueta} — {desc_hoja}"

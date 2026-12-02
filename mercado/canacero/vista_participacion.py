@@ -23,7 +23,7 @@ if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 
 from fracciones_tyasa import FRACCIONES_TYASA, FRACCIONES_TYASA_PREFIJO, RAZON_SOCIAL_TYASA_SNICE
-from fracciones_tyasa_ligie import FRACCIONES_TYASA_DESCRIPCION
+from fracciones_tyasa_ligie import etiqueta_fraccion, etiqueta_fraccion_corta
 from mercado.snice.loaders import (
     load_top_fracciones_tyasa_gold,
     load_serie_tyasa_gold,
@@ -107,9 +107,7 @@ def render_participacion_tyasa(*, FRACCIONES_TYASA_PREFIJO_T, FRACCIONES_TYASA_T
         )
 
         opciones_fraccion_todas = sorted(FRACCIONES_TYASA)
-        etiquetas_fraccion = {
-            f: f"{f} — {FRACCIONES_TYASA_DESCRIPCION.get(f, 'sin descripción')}" for f in opciones_fraccion_todas
-        }
+        etiquetas_fraccion = {f: etiqueta_fraccion(f) for f in opciones_fraccion_todas}
         seleccion_analisis = st.multiselect(
             "Fracciones a incluir en el análisis (todo lo de abajo se filtra con esto)",
             opciones_fraccion_todas, default=opciones_fraccion_todas,
@@ -353,27 +351,34 @@ def render_participacion_tyasa(*, FRACCIONES_TYASA_PREFIJO_T, FRACCIONES_TYASA_T
                     )
 
                 with col_china:
-                    china = pa[pa["pais"] == "China"]
-                    china_ant = pp[pp["pais"] == "China"] if not pp.empty else pd.DataFrame()
-                    ton_cn = float(china["volumen_ton"].sum())
-                    share_cn = float(china["share"].sum())
-                    ton_cn_ant = float(china_ant["volumen_ton"].sum()) if prev_bronze else None
-                    share_cn_ant = float(china_ant["share"].sum()) if prev_bronze else None
-                    lugar_cn = (pa["pais"].tolist().index("China") + 1) if not china.empty else None
+                    paises_disponibles = pa["pais"].tolist()
+                    pais_default = "China" if "China" in paises_disponibles else paises_disponibles[0]
+                    pais_foco = st.selectbox(
+                        "País a destacar", paises_disponibles,
+                        index=paises_disponibles.index(pais_default),
+                        key="snice_pais_foco",
+                    )
+                    foco = pa[pa["pais"] == pais_foco]
+                    foco_ant = pp[pp["pais"] == pais_foco] if not pp.empty else pd.DataFrame()
+                    ton_foco = float(foco["volumen_ton"].sum())
+                    share_foco = float(foco["share"].sum())
+                    ton_foco_ant = float(foco_ant["volumen_ton"].sum()) if prev_bronze else None
+                    share_foco_ant = float(foco_ant["share"].sum()) if prev_bronze else None
+                    lugar_foco = (paises_disponibles.index(pais_foco) + 1) if not foco.empty else None
                     st.html(
-                        _card_open("Acero chino", f"Catálogo TYASA · {periodo_sel}")
-                        + f"<div style='font-size:2rem;font-weight:700;color:{COLORS['primary']};line-height:1.1;'>{ton_cn:,.0f} t</div>"
-                        + f"<div style='font-size:0.82rem;margin:4px 0 14px;'>{_flecha_pct(ton_cn, ton_cn_ant)}"
+                        _card_open(pais_foco, f"Catálogo TYASA · {periodo_sel}")
+                        + f"<div style='font-size:2rem;font-weight:700;color:{COLORS['primary']};line-height:1.1;'>{ton_foco:,.0f} t</div>"
+                        + f"<div style='font-size:0.82rem;margin:4px 0 14px;'>{_flecha_pct(ton_foco, ton_foco_ant)}"
                         + (f" <span style='color:{COLORS['text_light']};'>vs. {prev_bronze}</span>" if prev_bronze else "")
                         + "</div>"
                         + f"<div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;'>"
                         + f"<div style='background:{COLORS['background']};border-radius:10px;padding:10px 12px;'>"
                         + f"<div style='font-size:0.7rem;color:{COLORS['text_light']};text-transform:uppercase;'>Participación</div>"
-                        + f"<div style='font-size:1.25rem;font-weight:700;color:{COLORS['text']};'>{share_cn:.1f}%</div>"
-                        + f"<div style='font-size:0.75rem;'>{_flecha_pp(share_cn, share_cn_ant)}</div></div>"
+                        + f"<div style='font-size:1.25rem;font-weight:700;color:{COLORS['text']};'>{share_foco:.1f}%</div>"
+                        + f"<div style='font-size:0.75rem;'>{_flecha_pp(share_foco, share_foco_ant)}</div></div>"
                         + f"<div style='background:{COLORS['background']};border-radius:10px;padding:10px 12px;'>"
                         + f"<div style='font-size:0.7rem;color:{COLORS['text_light']};text-transform:uppercase;'>Lugar</div>"
-                        + f"<div style='font-size:1.25rem;font-weight:700;color:{COLORS['text']};'>{f'#{lugar_cn}' if lugar_cn else '—'}</div>"
+                        + f"<div style='font-size:1.25rem;font-weight:700;color:{COLORS['text']};'>{f'#{lugar_foco}' if lugar_foco else '—'}</div>"
                         + f"<div style='font-size:0.75rem;color:{COLORS['text_light']};'>de {len(pa)} países</div></div>"
                         + "</div>" + _CARD_CLOSE
                     )
@@ -531,9 +536,7 @@ def render_participacion_tyasa(*, FRACCIONES_TYASA_PREFIJO_T, FRACCIONES_TYASA_T
                 with col_v1:
                     fracciones_mes = load_fracciones_vigentes_en_mes(mes_sel, fracciones_exactas_snice, fracciones_prefijo_snice)
                     fracciones_mes = fracciones_mes.copy()
-                    fracciones_mes["etiqueta"] = fracciones_mes["fraccion_arancelaria"].map(
-                        lambda f: f"{f} — {FRACCIONES_TYASA_DESCRIPCION.get(f, 'sin descripción')}"
-                    )
+                    fracciones_mes["etiqueta"] = fracciones_mes["fraccion_arancelaria"].map(etiqueta_fraccion_corta)
                     fracciones_mes["volumen_ton"] = fracciones_mes["volumen_total"] / 1000
                     st.plotly_chart(
                         barras_horizontales(
@@ -628,7 +631,7 @@ def render_participacion_tyasa(*, FRACCIONES_TYASA_PREFIJO_T, FRACCIONES_TYASA_T
                     axis=1,
                 )
                 comp["direccion"] = comp["delta_ton"].map(lambda d: "▲ Aumentó" if d > 0 else ("▼ Disminuyó" if d < 0 else "= Sin cambio"))
-                comp["etiqueta"] = comp["fraccion"].map(lambda f: f"{f} — {FRACCIONES_TYASA_DESCRIPCION.get(f, 'sin descripción')}")
+                comp["etiqueta"] = comp["fraccion"].map(etiqueta_fraccion_corta)
                 comp = comp.reindex(comp["delta_ton"].abs().sort_values(ascending=False).index)
 
                 total_actual = comp["actual"].sum()
@@ -720,9 +723,7 @@ def render_participacion_tyasa(*, FRACCIONES_TYASA_PREFIJO_T, FRACCIONES_TYASA_T
                     precio_comp["delta_precio_pct"] = (
                         (precio_comp["precio_actual"] - precio_comp["precio_anterior"]) / precio_comp["precio_anterior"] * 100
                     )
-                    precio_comp["etiqueta"] = precio_comp["fraccion"].map(
-                        lambda f: f"{f} — {FRACCIONES_TYASA_DESCRIPCION.get(f, 'sin descripción')}"
-                    )
+                    precio_comp["etiqueta"] = precio_comp["fraccion"].map(etiqueta_fraccion_corta)
                     precio_comp["concentracion_max"] = precio_comp["fraccion"].map(
                         lambda f: max(
                             concentracion_actual.get(f, 0.0), concentracion_anterior.get(f, 0.0),
@@ -865,10 +866,7 @@ def render_participacion_tyasa(*, FRACCIONES_TYASA_PREFIJO_T, FRACCIONES_TYASA_T
             st.info("Sin fracciones con movimiento en este periodo.")
         else:
             etiquetas_chart = {
-                row.fraccion: (
-                    f"{row.fraccion} — "
-                    f"{FRACCIONES_TYASA_DESCRIPCION.get(row.fraccion, row.descripcion or 'sin descripción')}"
-                )
+                row.fraccion: etiqueta_fraccion(row.fraccion, row.descripcion)
                 for row in fracciones_top_full.itertuples()
             }
             default_chart = fracciones_top_full["fraccion"].head(15).tolist()
