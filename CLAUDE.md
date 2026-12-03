@@ -70,7 +70,7 @@ pages/
 scripts/                     ← cargas y transformaciones (load_bronze_from_csv, transform_to_silver, transform_to_gold,
                                update_*, setup_*_oracle, load_snice_to_oracle, backfill_*, seed_eventos_historicos…)
 .github/workflows/           ← update_market (L–V 8:45 MX), update_sentimiento (incluye monitor_dof.py →
-                               ALERTA DOF), update_inegi (día 10), update_snice (día 5),
+                               ALERTA DOF), update_inegi (días 14 y 26), update_snice (día 5),
                                check_tigie_snice (día 6, aviso si hay edición TIGIE más nueva en SNICE),
                                update_semaforo_ferros (día 5), update_trafico_maritimo (L–V 10:00 MX),
                                update_seleccion_modelos (día 6), resumen_semanal (lunes 8:00 MX),

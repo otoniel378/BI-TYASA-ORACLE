@@ -2,10 +2,11 @@ name: Actualización Mensual de Indicadores INEGI
 
 on:
   schedule:
-    # Día 10 de cada mes, 9:00 AM México (15:00 UTC) — da margen a que INEGI
-    # publique las actualizaciones del mes (ENEC, IMAI, INPP, etc. tienen
-    # calendarios de publicación distintos dentro del mes)
-    - cron: "0 15 10 * *"
+    # Días 14 y 26 de cada mes, 9:00 AM México (15:00 UTC). INEGI publica a lo
+    # largo del mes: IMAI/EMIM ~día 11-13 (el día 10 se adelantaba y dejaba el IMAI
+    # un mes atrás), EMEC/IGAE ~día 20-25, INPC días 9 y 24. La carga reemplaza
+    # todo, así que correr dos veces no duplica nada.
+    - cron: "0 15 14,26 * *"
   workflow_dispatch:  # permite correrlo manualmente desde GitHub
 
 jobs:

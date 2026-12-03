@@ -141,18 +141,28 @@ def _sparkline(values: list, color: str, uid: str, h: int = 40) -> str:
 
 # ── Tarjeta compacta (overview) ──────────────────────────────────────────────
 def _card(clave: str, label: str, valor, var_mom, alerta: str,
-          spk_vals: list, group_color: str) -> str:
+          spk_vals: list, group_color: str, ant_valor=None) -> str:
     am = _ALERT.get(alerta, _ALERT["Normal"])
     badge = (
         f'<span style="font-size:9px;font-weight:700;padding:2px 7px;border-radius:20px;'
         f'background:{am["bg"]};color:{am["color"]};white-space:nowrap;">'
         f'{alerta.upper()}</span>'
     )
+    # Series que ya son variación anual (var%): un "% sobre %" no significa nada
+    # (2.7 vs 1.6 daba "62% MoM"); se muestra el cambio en puntos.
+    es_var = "(var%)" in label
     try:
-        v = float(var_mom)
+        if es_var:
+            v = float(valor) - float(ant_valor)
+            txt = f"{abs(v):.1f} pts vs. mes anterior"
+        else:
+            v = float(var_mom)
+            txt = f"{abs(v):.1f}% MoM"
+        if v != v:
+            raise ValueError
         arrow = "▲" if v >= 0 else "▼"
         vc    = _POS if v >= 0 else _NEG
-        var_html = f'<span style="color:{vc};font-size:11px;font-weight:500;">{arrow} {abs(v):.1f}% MoM</span>'
+        var_html = f'<span style="color:{vc};font-size:11px;font-weight:500;">{arrow} {txt}</span>'
     except Exception:
         var_html = f'<span style="color:{_TEXT_MUTED};font-size:11px;">— MoM</span>'
     svg = _sparkline(spk_vals, group_color, f"sg_{clave}", h=36)
@@ -193,11 +203,12 @@ def _group_grid(gkey, g, alerts_idx, sparklines) -> str:
             row    = alerts_idx.loc[clave]
             valor  = row.get("ult_valor")
             var_m  = row.get("var_mom")
+            ant    = row.get("ant_valor")
             alerta = row.get("alerta", "Normal")
         else:
-            valor, var_m, alerta = None, None, "Normal"
+            valor, var_m, ant, alerta = None, None, None, "Normal"
         spk = sparklines.get(clave, [])
-        cards_html += _card(clave, label, valor, var_m, alerta, spk, group_color)
+        cards_html += _card(clave, label, valor, var_m, alerta, spk, group_color, ant)
     grid = (
         f'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));'
         f'gap:12px;">{cards_html}</div>'

@@ -61,8 +61,11 @@ FUENTES = (
            "fecha", "diaria", 3, 7, "media", ("mercado", "mas_info")),
     Fuente("Decretos del DOF", "Mercado Global", f"SELECT MAX(ANALIZADO_EN) F FROM {_t('GOLD_ALERTAS_DOF')}",
            "fecha", "diaria", 3, 7, "media", ("mercado",)),
-    Fuente("Indicadores INEGI", "Mercado Global", f"SELECT MAX(FECHA) F FROM {_t('GOLD_INDICADORES_INEGI')}",
-           "periodo", "mensual (día 10)", 75, 120, "media", ("mercado", "aceros_planos")),
+    # Se mide con el IMAI (Actividad Industrial, clave 736407) y no con MAX(FECHA) de toda la
+    # tabla: INPC/confianza llegan un mes antes y escondían que el IMAI se quedó atrás.
+    Fuente("Indicadores INEGI", "Mercado Global",
+           f"SELECT MAX(FECHA) F FROM {_t('GOLD_INDICADORES_INEGI')} WHERE CLAVE = '736407'",
+           "periodo", "mensual (días 14 y 26)", 80, 110, "media", ("mercado", "aceros_planos")),
     Fuente("Mercado mensual", "Mercado Global", f"SELECT MAX(FECHA) F FROM {_t('GOLD_MERCADO_MENSUAL')}",
            "fecha", "mensual", 45, 75, "media", ()),
     Fuente("Comercio exterior (SNICE)", "Mercado Global", f"SELECT MAX(PERIODO) F FROM {_t('GOLD_SNICE_RESUMEN_MENSUAL')}",

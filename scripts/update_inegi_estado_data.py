@@ -82,13 +82,11 @@ ESTADOS = {
 
 BIE_BASE = "https://www.inegi.org.mx/app/api/indicadores/desarrolladores/jsonxml"
 
+# Identificarse como script, NO como navegador: desde nov-2026 el filtro anti-bots
+# de INEGI (Radware) responde con una página de captcha a los User-Agent de Chrome.
 _HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/124.0.0.0 Safari/537.36"
-    ),
-    "Accept": "application/json, text/plain, */*",
+    "User-Agent": "tyasa-bi-inegi/1.0 (python-requests)",
+    "Accept": "application/json",
 }
 
 
@@ -113,6 +111,8 @@ def fetch_area(clave: str, area_cve: str, token: str) -> list[tuple]:
     try:
         resp = requests.get(url, timeout=30, headers=_HEADERS)
         resp.raise_for_status()
+        if "json" not in resp.headers.get("content-type", ""):
+            raise ValueError(f"INEGI no devolvió JSON (¿captcha anti-bots?): {resp.text[:80]!r}")
         data = resp.json()
     except Exception as e:
         print(f"    ERROR {clave} area={area_cve}: {e}")
@@ -176,8 +176,8 @@ def cargar_indicadores_estado(truncate: bool = False, insert_batch: int = 2000):
             time.sleep(0.3)
 
     if not all_rows:
-        print("Sin datos para cargar.")
-        return
+        print("ERROR: sin datos para cargar; Oracle no se modificó.")
+        sys.exit(1)
 
     INSERT = """
         INSERT INTO ADMIN.GOLD_INDICADORES_INEGI_ESTADO

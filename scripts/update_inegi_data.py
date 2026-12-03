@@ -99,13 +99,11 @@ INDICADORES = {
 BIE_BASE   = "https://www.inegi.org.mx/app/api/indicadores/desarrolladores/jsonxml"
 BATCH_SIZE = 20
 
+# Identificarse como script, NO como navegador: desde nov-2026 el filtro anti-bots
+# de INEGI (Radware) responde con una página de captcha a los User-Agent de Chrome.
 _HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/124.0.0.0 Safari/537.36"
-    ),
-    "Accept": "application/json, text/plain, */*",
+    "User-Agent": "tyasa-bi-inegi/1.0 (python-requests)",
+    "Accept": "application/json",
 }
 
 
@@ -150,6 +148,8 @@ def fetch_batch(ids: list[str], token: str, banco: str = "BIE-BISE") -> list[tup
     try:
         resp = requests.get(url, timeout=30, headers=_HEADERS)
         resp.raise_for_status()
+        if "json" not in resp.headers.get("content-type", ""):
+            raise ValueError(f"INEGI no devolvió JSON (¿captcha anti-bots?): {resp.text[:80]!r}")
         data = resp.json()
     except Exception as e:
         print(f"  ERROR batch {ids[:2]}...: {e}")
@@ -204,6 +204,7 @@ def cargar_indicadores(truncate: bool = False, insert_batch: int = 2000):
     print(f"Descargando {len(ids)} indicadores en {len(batches)} batch(es)...")
 
     all_rows = []
+    fallidos: list[str] = []
     for i, batch in enumerate(batches, 1):
         rows = fetch_batch(batch, token)
         if rows:
@@ -211,6 +212,7 @@ def cargar_indicadores(truncate: bool = False, insert_batch: int = 2000):
             print(f"  Batch {i}/{len(batches)}: {len(rows)} obs OK")
         else:
             print(f"  Batch {i}/{len(batches)}: sin datos")
+            fallidos.append(f"batch {i}")
         if i < len(batches):
             time.sleep(0.5)
 
@@ -221,10 +223,14 @@ def cargar_indicadores(truncate: bool = False, insert_batch: int = 2000):
             print(f"  {clave} (banco {banco}): {len(rows)} obs OK")
         else:
             print(f"  {clave} (banco {banco}): sin datos")
+            fallidos.append(clave)
 
-    if not all_rows:
-        print("Sin datos para cargar.")
-        return
+    # Si alguna descarga falló NO se toca Oracle (la carga borra y reinserta todo:
+    # una carga parcial dejaría indicadores sin historia) y se sale con error
+    # para que el workflow mande el correo de aviso.
+    if fallidos or not all_rows:
+        print(f"ERROR: descargas fallidas ({', '.join(fallidos) or 'todas'}); Oracle no se modificó.")
+        sys.exit(1)
 
     INSERT = """
         INSERT INTO ADMIN.GOLD_INDICADORES_INEGI (CLAVE, NOMBRE, FECHA, VALOR)
